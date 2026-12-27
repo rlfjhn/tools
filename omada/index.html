@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Omada Netzwerk-Dokumentation • Rack-Optik</title>
+  <!-- Tailwind CSS für modernes, responsives Layout -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    /* Basis-Styling & Schriftarten */
+    :root {
+      --bg-main: #0b1120;
+      --bg-rack: #0f172a;
+      --bg-card: #1e293b;
+      --border-subtle: #334155;
+      --text-primary: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    /* Rack-Chassis Optik */
+    .rack-chassis {
+      background: linear-gradient(180deg, #162032 0%, #0f172a 100%);
+      border: 1px solid #334155;
+      box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      position: relative;
+    }
+
+    /* Dekorative Rack-Schrauben links & rechts */
+    .rack-ear {
+      width: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 0;
+      background: linear-gradient(90deg, #0b1220, #1a2639);
+      border-right: 1px solid #334155;
+    }
+    .rack-ear-right {
+      border-right: none;
+      border-left: 1px solid #334155;
+      background: linear-gradient(270deg, #0b1220, #1a2639);
+    }
+    .rack-screw {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 30% 30%, #94a3b8, #334155);
+      border: 1px solid #0f172a;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,0.2);
+    }
+
+    /* Einheitliche Spaltenbreiten im Rack per CSS Grid */
+    .ports-grid {
+      display: grid;
+      gap: 6px;
+      width: 100%;
+    }
+    .grid-cols-12-fixed {
+      grid-template-columns: repeat(12, minmax(76px, 1fr));
+    }
+    .grid-cols-8-fixed {
+      grid-template-columns: repeat(8, minmax(84px, 1fr));
+    }
+    .grid-cols-5-fixed {
+      grid-template-columns: repeat(5, minmax(96px, 1fr));
+    }
+
+    /* Einzelne Port-Zelle */
+    .port-card {
+      background-color: #162032;
+      border: 1px solid #293548;
+      border-radius: 8px;
+      overflow: hidden;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .port-card:hover {
+      border-color: #64748b;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Farbbalken (klickbar für Pinsel-Modus) */
+    .port-color-bar {
+      height: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      user-select: none;
+      transition: filter 0.15s ease, height 0.15s ease;
+    }
+    .port-color-bar:hover {
+      filter: brightness(1.15);
+    }
+
+    /* Pinsel-Cursor wenn eine VLAN-Farbe aktiv ist */
+    body.brush-active .port-color-bar {
+      cursor: crosshair;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.45);
+    }
+    body.brush-active .port-color-bar:hover {
+      filter: brightness(1.25);
+      box-shadow: inset 0 0 0 2px #ffffff;
+    }
+
+    /* Aktive Legenden-Kachel */
+    .legend-btn.active {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+      transform: translateY(-1px);
+      box-shadow: 0 0 16px rgba(255, 255, 255, 0.2);
+    }
+
+    /* Scrollbar für kleine Bildschirme */
+    .rack-scroll::-webkit-scrollbar {
+      height: 8px;
+    }
+    .rack-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+      border-radius: 4px;
+    }
+    .rack-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+
+    /* Toast Benachrichtigung */
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    /* Saubere Druckansicht im A4-Querformat */
+    @page {
+      size: A4 landscape;
+      margin: 8mm;
+    }
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .rack-chassis {
+        background: #0f172a !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        margin-bottom: 12px !important;
+      }
+      .rack-scroll {
+        overflow: visible !important;
+      }
+      .grid-cols-12-fixed {
+        grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+      }
+      .grid-cols-8-fixed {
+        grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+      }
+      .grid-cols-5-fixed {
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+      }
+      .port-card {
+        min-width: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="pb-12">
+
+  <!-- Kopfleiste & Aktionsbuttons -->
+  <header class="sticky top-0 z-30 bg-[#0f172a]/95 backdrop-blur border-b border-slate-700/80 shadow-lg">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-700 flex items-center justify-center shadow-md shrink-0">
+          <!-- Rack Icon SVG -->
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="6" rx="1.5"/>
+            <rect x="3" y="14" width="18" height="6" rx="1.5"/>
+            <circle cx="7" cy="7" r="1" fill="currentColor"/>
+            <circle cx="7" cy="17" r="1" fill="currentColor"/>
+            <line x1="11" y1="7" x2="17" y2="7"/>
+            <line x1="11" y1="17" x2="17" y2="17"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">Omada Heimnetzwerk • Rack-Dokumentation</h1>
+          <p class="text-xs text-slate-400">Interaktive Port-Belegung &amp; VLAN-Verwaltung • Automatisch lokal gespeichert</p>
+        </div>
+      </div>
+
+      <!-- Steuerungsbuttons (beim Drucken ausgeblendet) -->
+      <div class="no-print flex flex-wrap items-center gap-2">
+        <button id="btnExport" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium text-slate-100 flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+          JSON Export
+        </button>
+        <label for="inputImport" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-medium text-slate-100 flex items-center gap-1.5 cursor-pointer transition">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M17 8l-5-5-5 5M12 3v12"/></svg>
+          JSON Import
+        </label>
+        <input id="inputImport" type="file" accept="application/json" class="hidden">
+        <button id="btnReset" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-red-900/60 border border-slate-600 hover:border-red-500/70 text-xs font-medium text-slate-100 flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.64 18.36A9 9 0 1018.36 5.64"/></svg>
+          Zurücksetzen
+        </button>
+        <button id="btnPrint" type="button" class="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 border border-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 shadow transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z"/></svg>
+          Drucken / PDF
+        </button>
+      </div>
+    </div>
+
+    <!-- Interaktive VLAN-Legende / Farbpinsel-Leiste -->
+    <div class="bg-[#0b1120]/90 border-t border-slate-800">
+      <div class="max-w-[1600px] mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2" id="legendBar">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1 no-print">Farbpinsel:</span>
+          <!-- Legenden-Buttons werden per JS gerendert -->
+        </div>
+        <div id="brushStatus" class="no-print text-xs text-slate-400 flex items-center gap-2">
+          <span class="inline-block w-2 h-2 rounded-full bg-slate-500"></span>
+          <span>Modus: <strong class="text-slate-200">Bearbeiten</strong> (Klick auf Port öffnet Editor)</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1600px] mx-auto px-4 pt-5 space-y-5">
+    <!-- Dashboard / Live-Kennzahlen -->
+    <section id="statsBar" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5"></section>
+
+    <!-- Rack-Container -->
+    <section id="rackContainer" class="space-y-6"></section>
+  </main>
+
+  <!-- Bearbeiten-Modal für einen Port -->
+  <div id="editModal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-[#1e293b] border border-slate-600 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-4 bg-[#0f172a] border-b border-slate-700 flex items-center justify-between">
+        <div>
+          <h2 id="modalTitle" class="text-base font-bold text-white">Port bearbeiten</h2>
+          <p id="modalSubtitle" class="text-xs text-slate-400 font-mono-tech mt-0.5"></p>
+        </div>
+        <button id="btnCloseModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="editForm" class="p-5 space-y-4">
+        <div>
+          <label for="fLabel" class="block text-xs font-medium text-slate-300 mb-1">Bezeichnung (Kurzname am Port)</label>
+          <input id="fLabel" type="text" class="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-600 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div>
+          <label for="fTarget" class="block text-xs font-medium text-slate-300 mb-1">Ziel / Notiz (z. B. Patchfeld, IP, Raum)</label>
+          <input id="fTarget" type="text" class="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-600 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="fVlan" class="block text-xs font-medium text-slate-300 mb-1">VLAN</label>
+            <select id="fVlan" class="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-600 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="VLAN 1">VLAN 1 (Default/TRK)</option>
+              <option value="VLAN 10">VLAN 10 (IoT/SmartHome)</option>
+              <option value="VLAN 20">VLAN 20 (Hauptnetz)</option>
+              <option value="VLAN 40">VLAN 40 (Gäste)</option>
+              <option value="Leer">Leer / Reserve</option>
+            </select>
+          </div>
+          <div>
+            <label for="fMode" class="block text-xs font-medium text-slate-300 mb-1">Modus</label>
+            <select id="fMode" class="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-600 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="TRK">TRK (Trunk)</option>
+              <option value="ACC">ACC (Access)</option>
+              <option value="-">- (Ohne)</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="fStatus" class="block text-xs font-medium text-slate-300 mb-1">Status</label>
+            <select id="fStatus" class="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-600 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="Aktiv">Aktiv</option>
+              <option value="Reserve">Reserve</option>
+              <option value="Frei">Frei</option>
+              <option value="Deaktiviert">Deaktiviert</option>
+              <option value="Offen">Offen</option>
+            </select>
+          </div>
+          <div class="flex items-end pb-1">
+            <label class="flex items-center gap-2.5 cursor-pointer select-none w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-slate-600">
+              <input id="fPoe" type="checkbox" class="w-4 h-4 rounded accent-emerald-500">
+              <span class="text-sm text-slate-200 font-medium">PoE+ aktiv (LED)</span>
+            </label>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-700">
+          <button id="btnCancelModal" type="button" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-medium text-white transition">Abbrechen</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white shadow transition">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bestätigungs-Modal für Zurücksetzen (ersetzt confirm()) -->
+  <div id="resetModal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-[#1e293b] border border-slate-600 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-900/50 border border-red-500/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z"/></svg>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-white">Ausgangsdaten wiederherstellen?</h3>
+          <p class="text-xs text-slate-300 mt-1">Alle bisherigen Änderungen im Browser-Speicher werden verworfen und durch die ursprüngliche Omada-Konfiguration ersetzt.</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button id="btnCancelReset" type="button" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-medium text-white transition">Abbrechen</button>
+        <button id="btnConfirmReset" type="button" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white transition">Ja, zurücksetzen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Hinweis -->
+  <div id="toast" class="no-print fixed bottom-5 right-5 z-50 opacity-0 translate-y-3 pointer-events-none bg-slate-800 border border-slate-600 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2">
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toastText">Gespeichert</span>
+  </div>
+
+  <script>
+    /**
+     * VLAN-Definitionen (Farbe, Kurzname, Beschreibung, Kontrastfarbe)
+     */
+    const VLANS = {
+      'VLAN 1':  { color: '#475569', text: '#ffffff', short: 'V1 • TRK', label: 'Default / Uplink / TRK' },
+      'VLAN 10': { color: '#d97706', text: '#ffffff', short: 'V10 • IoT', label: 'IoT / SmartHome / TV' },
+      'VLAN 20': { color: '#2563eb', text: '#ffffff', short: 'V20 • LAN', label: 'Hauptnetz / PCs / NAS / FRITZ!Box' },
+      'VLAN 40': { color: '#7c3aed', text: '#ffffff', short: 'V40 • Gäst', label: 'Gäste-WLAN / Schnorrernetz' },
+      'Leer':    { color: '#cbd5e1', text: '#0f172a', short: 'LEER', label: 'Leer / Reserve' }
+    };
+
+    const STORAGE_KEY = 'omada_rack_doku_ralf_v1';
+
+    /**
+     * Erzeugt einen Port-Eintrag
+     */
+    function p(num, label, target, vlan, mode, poe, status) {
+      return { num, label, target, vlan, mode, poe, status };
+    }
+
+    /**
+     * Vorausgefüllte Ausgangsdaten von Ralfs Omada-Heimnetzwerk
+     */
+    function getDefaultData() {
+      return [
+        {
+          id: 'keller-pf24',
+          title: 'KELLER • 24-Port Patchfeld',
+          subtitle: 'Cat.6a Patchpanel • 2 Reihen à 12 Ports',
+          badge: 'PATCHFELD',
+          cols: 12,
+          ports: [
+            p(1,  'Büro LL',    'Sw P4 | TRK',     'VLAN 1',  'TRK', false, 'Aktiv'),
+            p(2,  'Büro RR',    'Sw P14 | V20',    'VLAN 20', 'ACC', false, 'Aktiv'),
+            p(3,  'WZ L',       'leer',            'Leer',    '-',   false, 'Reserve'),
+            p(4,  'Schlafz.',   'leer',            'Leer',    '-',   false, 'Reserve'),
+            p(5,  'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(6,  'Charlotte',  'Sw P12 | V20',    'VLAN 20', 'ACC', false, 'Aktiv'),
+            p(7,  'Malte',      'Sw P11 | V20',    'VLAN 20', 'ACC', false, 'Aktiv'),
+            p(8,  'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(9,  'Dachb. A',   'Sw P5 | Res.',    'VLAN 1',  'TRK', false, 'Reserve'),
+            p(10, 'Dachb. P5',  'Sw P6 | aktiv',   'VLAN 1',  'TRK', false, 'Aktiv'),
+            p(11, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(12, 'leer',       'Sw P9 frei',      'Leer',    '-',   false, 'Frei'),
+            p(13, 'Werkst. R',  'Sw P13 | V10',    'VLAN 10', 'ACC', false, 'Aktiv'),
+            p(14, 'Werkst. L',  'Sw P7 | TRK',     'VLAN 1',  'TRK', false, 'Aktiv'),
+            p(15, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(16, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(17, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(18, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(19, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(20, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(21, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(22, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(23, 'leer',       '',                'Leer',    '-',   false, 'Frei'),
+            p(24, 'leer',       '',                'Leer',    '-',   false, 'Frei')
+          ]
+        },
+        {
+          id: 'keller-sw16',
+          title: 'KELLER • Omada Switch 16-Port (PoE+)',
+          subtitle: 'Kern-Switch • Ports 1–8 mit PoE+ • 2 Reihen à 8 Ports',
+          badge: 'SWITCH PoE+',
+          cols: 8,
+          ports: [
+            p(1,  'Omada Ctrl',   'PF/Dir 192.168.0.2', 'VLAN 1',  'TRK', true,  'Aktiv'),
+            p(2,  'AP Keller',    'Decke Keller',       'VLAN 1',  'TRK', true,  'Aktiv'),
+            p(3,  'Router ER605', 'Uplink LAN2',        'VLAN 1',  'TRK', true,  'Aktiv'),
+            p(4,  'Sw Büro 8x',   'PF P1',              'VLAN 1',  'TRK', true,  'Aktiv'),
+            p(5,  'Dachb. Res.',  'PF P9 (aus)',        'Leer',    'TRK', true,  'Deaktiviert'),
+            p(6,  'Sw Dachb. 5x', 'PF P10 -> DB P5',    'VLAN 1',  'TRK', true,  'Aktiv'),
+            p(7,  'Werkst. L',    'PF P14 (leer)',      'Leer',    'TRK', true,  'Reserve'),
+            p(8,  'leer',         'Reserve',            'Leer',    'TRK', true,  'Frei'),
+            p(9,  'leer',         'PF P12 frei',        'Leer',    'TRK', false, 'Frei'),
+            p(10, 'Proxmox / HA', '2 Geräte',           'VLAN 10', 'ACC', false, 'Aktiv'),
+            p(11, 'Malte-PC',     'PF P7',              'VLAN 20', 'ACC', false, 'Aktiv'),
+            p(12, 'PC-Charlotte', 'PF P6',              'VLAN 20', 'ACC', false, 'Aktiv'),
+            p(13, 'Werkst. R',    'PF P13',             'VLAN 10', 'ACC', false, 'Aktiv'),
+            p(14, 'Büro RR',      'PF P2 (leer)',       'Leer',    'ACC', false, 'Reserve'),
+            p(15, 'Synology-NAS', 'direkt',             'VLAN 20', 'ACC', false, 'Aktiv'),
+            p(16, 'QNAP-NAS',     'direkt',             'VLAN 20', 'ACC', false, 'Aktiv')
+          ]
+        },
+        {
+          id: 'buero-sw8',
+          title: 'BÜRO • Omada Switch 8-Port',
+          subtitle: 'Unterverteilung Büro • 1 Reihe à 8 Ports',
+          badge: 'SWITCH',
+          cols: 8,
+          ports: [
+            p(1, 'Sw Keller 16x', 'Uplink',      'VLAN 1',  'TRK', true,  'Aktiv'),
+            p(2, 'AP Wohnz.',     'Decke WZ',    'VLAN 1',  'TRK', true,  'Aktiv'),
+            p(3, 'Brother Dr.',   'Büro',        'VLAN 20', 'TRK', true,  'Aktiv'),
+            p(4, 'leer',          'Reserve',     'Leer',    'TRK', true,  'Frei'),
+            p(5, 'Sw WZ TV',      'Wohnzimmer',  'VLAN 10', 'ACC', false, 'Aktiv'),
+            p(6, 'Maren PC',      'Büro (aus)',  'VLAN 10', 'ACC', false, 'Deaktiviert'),
+            p(7, 'FRITZ!Box',     'DECT / LAN',  'VLAN 20', 'ACC', false, 'Aktiv'),
+            p(8, 'Ralf-PC',       'Büro',        'VLAN 20', 'ACC', false, 'Aktiv')
+          ]
+        },
+        {
+          id: 'dachboden-sw5',
+          title: 'DACHBODEN • Omada Switch 5-Port',
+          subtitle: 'Unterverteilung Dachboden • inkl. AP Terrasse',
+          badge: 'SWITCH PoE+',
+          cols: 5,
+          ports: [
+            p(1, 'TRIAX SAT>IP',  'Dachboden',                'VLAN 10', 'ACC', true,  'Aktiv'),
+            p(2, 'TV Schlafz. L', 'Schlafzimmer',             'VLAN 10', 'ACC', true,  'Aktiv'),
+            p(3, 'AP Terrasse',   'EAP650-Out 192.168.0.13',  'VLAN 1',  'TRK', true,  'Aktiv'),
+            p(4, 'AP Flur OG',    'Flur OG',                  'VLAN 1',  'TRK', true,  'Aktiv'),
+            p(5, 'Sw Keller 16x', 'Uplink',                   'VLAN 1',  'TRK', false, 'Aktiv')
+          ]
+        },
+        {
+          id: 'dachboden-pf8',
+          title: 'DACHBODEN • 8-Port Patchfeld',
+          subtitle: 'Patchpanel Dachboden • 1 Reihe à 8 Ports',
+          badge: 'PATCHFELD',
+          cols: 8,
+          ports: [
+            p(1, 'leer',           '',               'Leer',    '-',   false, 'Frei'),
+            p(2, 'leer',           '',               'Leer',    '-',   false, 'Frei'),
+            p(3, 'leer',           '',               'Leer',    '-',   false, 'Frei'),
+            p(4, 'leer',           '',               'Leer',    '-',   false, 'Frei'),
+            p(5, 'Keller PF P10',  'Uplink aktiv',   'VLAN 1',  'TRK', false, 'Aktiv'),
+            p(6, 'Keller PF P9',   'Reserve',        'VLAN 1',  'TRK', false, 'Reserve'),
+            p(7, 'TV Schlafz. R',  'nicht gepatcht', 'Leer',    'ACC', false, 'Offen'),
+            p(8, 'TV Schlafz. L',  '-> Sw P2',       'VLAN 10', 'ACC', false, 'Aktiv')
+          ]
+        }
+      ];
+    }
+
+    // Anwendungszustand
+    let devices = [];
+    let activeBrush = null; // null = Bearbeiten-Modus, sonst z.B. 'VLAN 10'
+    let editingRef = null;  // { deviceId, portNum }
+
+    /**
+     * Erzeugt eine detaillierte SVG-RJ45-Buchse mit optionaler grüner PoE+-LED
+     */
+    function createRJ45Svg(hasPoe) {
+      const led = hasPoe
+        ? `<circle cx="11" cy="10" r="3.4" fill="#22c55e" stroke="#14532d" stroke-width="1"/>
+           <circle cx="10.2" cy="9.2" r="1" fill="#bbf7d0" opacity="0.9"/>`
+        : `<circle cx="11" cy="10" r="2.8" fill="#1e293b" stroke="#334155" stroke-width="0.8"/>`;
+
+      return `
+        <svg viewBox="0 0 64 50" class="w-12 h-9 mx-auto block" aria-hidden="true">
+          <!-- Metallrahmen -->
+          <rect x="2" y="2" width="60" height="46" rx="5" fill="#475569" stroke="#94a3b8" stroke-width="1.8"/>
+          <rect x="5" y="5" width="54" height="40" rx="3" fill="#293548"/>
+          <!-- PoE LED oben links -->
+          ${led}
+          <!-- Status-LED rechts (dezent) -->
+          <rect x="46" y="7.5" width="8" height="5" rx="1.2" fill="#0f172a" stroke="#475569" stroke-width="0.7"/>
+          <!-- Dunkle RJ45-Öffnung -->
+          <path d="M12 16 H52 V37 H41 V41 H37 V43 H27 V41 H23 V37 H12 Z" fill="#020617" stroke="#64748b" stroke-width="0.9"/>
+          <!-- 8 goldene Kontakte -->
+          <rect x="16.5" y="16.5" width="2.3" height="9.5" rx="0.5" fill="#facc15"/>
+          <rect x="20.8" y="16.5" width="2.3" height="9.5" rx="0.5" fill="#eab308"/>
+          <rect x="25.1" y="16.5" width="2.3" height="9.5" rx="0.5" fill="#facc15"/>
+          <rect x="29.4" y="16.5" width="2.3" height="9.5" rx="0.5" fill="#eab308"/>
+          <rect x="33.7" y="16.5" width="2.3" height="9.5" rx="0.5" fill="#facc15"/>
+          <rect x="38.0" y="16.5" width="2.3" height="9.5" rx="0.5" fill="#eab308"/>
+          <rect x="42.3" y="16.5" width="2.3" height="9.5" rx="0.5" fill="#facc15"/>
+          <rect x="46.6" y="16.5" width="2.3" height="9.5" rx="0.5" fill="#eab308"/>
+        </svg>
+      `;
+    }
+
+    /**
+     * Lädt Daten aus localStorage oder nutzt Default-Daten
+     */
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('Fehler beim Laden aus localStorage:', e);
+      }
+      return getDefaultData();
+    }
+
+    /**
+     * Speichert aktuelle Konfiguration im Browser
+     */
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(devices));
+      } catch (e) {
+        console.warn('Speichern fehlgeschlagen:', e);
+      }
+    }
+
+    /**
+     * Zeigt kurze Benachrichtigung an
+     */
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-3');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-3');
+      }, 2200);
+    }
+
+    /**
+     * Rendert die interaktive VLAN-Legende / Farbpinsel-Leiste
+     */
+    function renderLegend() {
+      const bar = document.getElementById('legendBar');
+      const status = document.getElementById('brushStatus');
+      bar.innerHTML = `<span class="text-xs font-semibold text-slate-400 uppercase tracking-wider mr-1 no-print">Farbpinsel:</span>`;
+
+      Object.entries(VLANS).forEach(([vlanKey, info]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = activeBrush === vlanKey;
+        btn.className = `legend-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 border border-white/15 transition ${isActive ? 'active' : 'hover:opacity-90'}`;
+        btn.style.backgroundColor = info.color;
+        btn.style.color = info.text;
+        btn.title = `${vlanKey}: ${info.label} (Klicken zum Aktivieren des Farbpinsels)`;
+        btn.innerHTML = `<span>${vlanKey}</span><span class="hidden md:inline font-normal opacity-90 text-[11px]">• ${info.label}</span>`;
+        btn.addEventListener('click', () => {
+          activeBrush = activeBrush === vlanKey ? null : vlanKey;
+          document.body.classList.toggle('brush-active', activeBrush !== null);
+          renderLegend();
+        });
+        bar.appendChild(btn);
+      });
+
+      if (activeBrush) {
+        const info = VLANS[activeBrush];
+        status.innerHTML = `
+          <span class="inline-block w-2.5 h-2.5 rounded-full" style="background:${info.color}"></span>
+          <span>Pinsel aktiv: <strong class="text-white">${activeBrush}</strong> — Klick auf Farbbalken färbt Port</span>
+          <button id="btnClearBrush" type="button" class="ml-1 px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-[11px]">Beenden</button>
+        `;
+        document.getElementById('btnClearBrush').addEventListener('click', () => {
+          activeBrush = null;
+          document.body.classList.remove('brush-active');
+          renderLegend();
+        });
+      } else {
+        status.innerHTML = `
+          <span class="inline-block w-2 h-2 rounded-full bg-slate-500"></span>
+          <span>Modus: <strong class="text-slate-200">Bearbeiten</strong> (Klick auf Buchse/Label öffnet Editor)</span>
+        `;
+      }
+    }
+
+    /**
+     * Rendert die Live-Statistik-Leiste
+     */
+    function renderStats() {
+      const counts = { total: 0, poe: 0, 'VLAN 1': 0, 'VLAN 10': 0, 'VLAN 20': 0, 'VLAN 40': 0, 'Leer': 0 };
+      devices.forEach(dev => {
+        dev.ports.forEach(port => {
+          counts.total++;
+          if (port.poe) counts.poe++;
+          if (counts[port.vlan] !== undefined) counts[port.vlan]++;
+          else counts['Leer']++;
+        });
+      });
+
+      const cards = [
+        { label: 'Gesamt Ports', val: counts.total, accent: '#94a3b8' },
+        { label: 'PoE+ aktiv',   val: counts.poe,   accent: '#22c55e' },
+        { label: 'VLAN 1 (TRK)', val: counts['VLAN 1'],  accent: VLANS['VLAN 1'].color },
+        { label: 'VLAN 10 (IoT)',val: counts['VLAN 10'], accent: VLANS['VLAN 10'].color },
+        { label: 'VLAN 20 (LAN)',val: counts['VLAN 20'], accent: VLANS['VLAN 20'].color },
+        { label: 'VLAN 40 (Gäst)',val: counts['VLAN 40'], accent: VLANS['VLAN 40'].color },
+        { label: 'Leer / Res.',  val: counts['Leer'],    accent: VLANS['Leer'].color }
+      ];
+
+      const bar = document.getElementById('statsBar');
+      bar.innerHTML = cards.map(c => `
+        <div class="bg-[#1e293b] border border-slate-700/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between shadow-sm">
+          <div>
+            <div class="text-[11px] text-slate-400 font-medium">${c.label}</div>
+            <div class="text-xl font-bold font-mono-tech text-white mt-0.5">${c.val}</div>
+          </div>
+          <span class="w-2.5 h-8 rounded-full" style="background:${c.accent}"></span>
+        </div>
+      `).join('');
+    }
+
+    /**
+     * Rendert alle Rack-Geräte und ihre Ports
+     */
+    function renderRacks() {
+      const container = document.getElementById('rackContainer');
+      container.innerHTML = '';
+
+      devices.forEach(dev => {
+        const gridClass = dev.cols === 12
+          ? 'grid-cols-12-fixed'
+          : dev.cols === 5
+            ? 'grid-cols-5-fixed'
+            : 'grid-cols-8-fixed';
+
+        const rackEl = document.createElement('article');
+        rackEl.className = 'rack-chassis rounded-xl overflow-hidden flex';
+
+        rackEl.innerHTML = `
+          <div class="rack-ear shrink-0" aria-hidden="true">
+            <span class="rack-screw"></span>
+            <span class="rack-screw"></span>
+          </div>
+          <div class="flex-1 min-w-0 p-3 sm:p-4">
+            <!-- Geräte-Kopfbalken -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-700/80">
+              <div class="flex items-center gap-2.5">
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold tracking-wider bg-slate-800 text-slate-300 border border-slate-600 font-mono-tech">${dev.badge}</span>
+                <h2 class="text-sm sm:text-base font-bold text-white tracking-wide">${dev.title}</h2>
+              </div>
+              <span class="text-xs text-slate-400 font-mono-tech">${dev.subtitle}</span>
+            </div>
+            <!-- Scrollbarer Grid-Bereich für Ports -->
+            <div class="rack-scroll overflow-x-auto pb-1">
+              <div class="ports-grid ${gridClass}" id="grid-${dev.id}"></div>
+            </div>
+          </div>
+          <div class="rack-ear rack-ear-right shrink-0" aria-hidden="true">
+            <span class="rack-screw"></span>
+            <span class="rack-screw"></span>
+          </div>
+        `;
+
+        container.appendChild(rackEl);
+        const grid = rackEl.querySelector(`#grid-${dev.id}`);
+
+        dev.ports.forEach(port => {
+          const vlanInfo = VLANS[port.vlan] || VLANS['Leer'];
+          const isMuted = port.status === 'Frei' || port.status === 'Deaktiviert';
+
+          const card = document.createElement('div');
+          card.className = `port-card ${isMuted ? 'opacity-80' : ''}`;
+
+          // Status-Badge Farbe
+          let statusColor = 'text-emerald-400';
+          if (port.status === 'Reserve') statusColor = 'text-amber-300';
+          else if (port.status === 'Deaktiviert' || port.status === 'Offen') statusColor = 'text-rose-400';
+          else if (port.status === 'Frei') statusColor = 'text-slate-500';
+
+          card.innerHTML = `
+            <!-- Port-Nummer & Modus -->
+            <div class="px-1.5 py-1 bg-[#0b1120] border-b border-slate-800 flex items-center justify-between text-[10px] font-mono-tech">
+              <span class="font-bold text-slate-200">P${port.num}</span>
+              <span class="text-slate-400 font-semibold">${port.mode !== '-' ? port.mode : ''}</span>
+            </div>
+            <!-- Klickbarer VLAN-Farbbalken -->
+            <div class="port-color-bar" data-role="bar" style="background:${vlanInfo.color}; color:${vlanInfo.text}" title="Klicken zum Umfärben (wenn Pinsel aktiv) oder Bearbeiten">
+              ${vlanInfo.short}
+            </div>
+            <!-- RJ45-Buchse (Klick öffnet Editor) -->
+            <button type="button" data-role="edit" class="px-1 pt-2 pb-1 bg-[#0f172a] hover:bg-[#1a263b] transition cursor-pointer w-full focus:outline-none">
+              ${createRJ45Svg(port.poe)}
+            </button>
+            <!-- Beschriftung (Klick öffnet Editor) -->
+            <button type="button" data-role="edit" class="px-1.5 py-1.5 bg-[#162032] hover:bg-[#1e2d45] border-t border-slate-800 text-left flex-1 flex flex-col justify-between cursor-pointer w-full focus:outline-none">
+              <div class="text-[11px] font-semibold text-white leading-tight truncate w-full" title="${escapeHtml(port.label)}">${escapeHtml(port.label || 'leer')}</div>
+              <div class="text-[9.5px] text-slate-400 leading-tight truncate w-full mt-0.5" title="${escapeHtml(port.target)}">${escapeHtml(port.target || '—')}</div>
+              <div class="flex items-center justify-between mt-1 pt-1 border-t border-slate-800/80">
+                <span class="text-[9px] font-medium ${statusColor}">${escapeHtml(port.status)}</span>
+                ${port.poe ? '<span class="text-[8.5px] font-bold text-emerald-400 font-mono-tech">PoE+</span>' : ''}
+              </div>
+            </button>
+          `;
+
+          // Klick auf Farbbalken: Pinsel anwenden oder Editor öffnen
+          const bar = card.querySelector('[data-role="bar"]');
+          bar.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (activeBrush) {
+              port.vlan = activeBrush;
+              if (activeBrush === 'Leer' && port.label.toLowerCase() === 'leer') {
+                port.status = 'Frei';
+              }
+              saveData();
+              renderStats();
+              renderRacks();
+              showToast(`${dev.title.split('•')[0].trim()} P${port.num} → ${activeBrush}`);
+            } else {
+              openEditModal(dev.id, port.num);
+            }
+          });
+
+          // Klick auf Buchse oder Label öffnet Editor
+          card.querySelectorAll('[data-role="edit"]').forEach(btn => {
+            btn.addEventListener('click', () => openEditModal(dev.id, port.num));
+          });
+
+          grid.appendChild(card);
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /**
+     * Bearbeiten-Modal öffnen
+     */
+    function openEditModal(deviceId, portNum) {
+      const dev = devices.find(d => d.id === deviceId);
+      const port = dev?.ports.find(x => x.num === portNum);
+      if (!dev || !port) return;
+
+      editingRef = { deviceId, portNum };
+      document.getElementById('modalTitle').textContent = `Port P${port.num} bearbeiten`;
+      document.getElementById('modalSubtitle').textContent = dev.title;
+      document.getElementById('fLabel').value = port.label || '';
+      document.getElementById('fTarget').value = port.target || '';
+      document.getElementById('fVlan').value = port.vlan || 'Leer';
+      document.getElementById('fMode').value = port.mode || '-';
+      document.getElementById('fStatus').value = port.status || 'Aktiv';
+      document.getElementById('fPoe').checked = !!port.poe;
+
+      const modal = document.getElementById('editModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('fLabel').focus();
+    }
+
+    function closeEditModal() {
+      const modal = document.getElementById('editModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      editingRef = null;
+    }
+
+    // Event-Listener initialisieren
+    document.getElementById('btnCloseModal').addEventListener('click', closeEditModal);
+    document.getElementById('btnCancelModal').addEventListener('click', closeEditModal);
+    document.getElementById('editModal').addEventListener('click', (e) => {
+      if (e.target.id === 'editModal') closeEditModal();
+    });
+
+    document.getElementById('editForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!editingRef) return;
+      const dev = devices.find(d => d.id === editingRef.deviceId);
+      const port = dev?.ports.find(x => x.num === editingRef.portNum);
+      if (!port) return;
+
+      port.label = document.getElementById('fLabel').value.trim() || 'leer';
+      port.target = document.getElementById('fTarget').value.trim();
+      port.vlan = document.getElementById('fVlan').value;
+      port.mode = document.getElementById('fMode').value;
+      port.status = document.getElementById('fStatus').value;
+      port.poe = document.getElementById('fPoe').checked;
+
+      saveData();
+      renderStats();
+      renderRacks();
+      closeEditModal();
+      showToast(`Port P${port.num} gespeichert`);
+    });
+
+    // JSON Export
+    document.getElementById('btnExport').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(devices, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `omada-netzwerk-doku-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('JSON-Backup heruntergeladen');
+    });
+
+    // JSON Import
+    document.getElementById('inputImport').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const imported = JSON.parse(ev.target.result);
+          if (!Array.isArray(imported)) throw new Error('Ungültiges Format');
+          devices = imported;
+          saveData();
+          renderStats();
+          renderRacks();
+          showToast('JSON-Konfiguration importiert');
+        } catch (err) {
+          showToast('Fehler: Ungültige JSON-Datei');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Zurücksetzen-Modal
+    const resetModal = document.getElementById('resetModal');
+    document.getElementById('btnReset').addEventListener('click', () => {
+      resetModal.classList.remove('hidden');
+      resetModal.classList.add('flex');
+    });
+    document.getElementById('btnCancelReset').addEventListener('click', () => {
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+    });
+    document.getElementById('btnConfirmReset').addEventListener('click', () => {
+      devices = getDefaultData();
+      saveData();
+      renderStats();
+      renderRacks();
+      resetModal.classList.add('hidden');
+      resetModal.classList.remove('flex');
+      showToast('Ausgangsdaten wiederhergestellt');
+    });
+
+    // Drucken / PDF
+    document.getElementById('btnPrint').addEventListener('click', () => {
+      window.print();
+    });
+
+    // ESC schließt Modals oder beendet Pinsel
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeEditModal();
+        resetModal.classList.add('hidden');
+        resetModal.classList.remove('flex');
+        if (activeBrush) {
+          activeBrush = null;
+          document.body.classList.remove('brush-active');
+          renderLegend();
+        }
+      }
+    });
+
+    // App starten
+    devices = loadData();
+    renderLegend();
+    renderStats();
+    renderRacks();
+  </script>
+</body>
+</html>
